@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ហ្គេម រែក (8x8) - 15 នាទី/ភាគី + ហៅរែកបន្ត</title>
+<style>
+  :root {
+    --cell: clamp(34px, 10.2vw, 60px);
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Khmer OS Battambang', 'Segoe UI', sans-serif;
+    background-color: #1e272e;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 100vh;
+    margin: 0;
+    padding: 14px 8px 32px;
+  }
+  h1 { margin: 4px 0 8px; color: #f5cd79; font-size: clamp(1.3rem, 5vw, 2rem); }
+
+  .account-bar {
+    width: 100%; max-width: 720px; background: #2f3640; border: 1px solid #57606f;
+    border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+  }
+  .account-info { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.9rem; }
+  .account-badge { background: #1e272e; color: #2ed573; padding: 4px 10px; border-radius: 6px; font-weight: bold; }
+  .stats-pill { background: #1e272e; color: #f5cd79; padding: 4px 10px; border-radius: 6px; font-size: 0.84rem; }
+
+  .clock-bar {
+    width: 100%; max-width: 720px;
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px;
+    align-items: center; margin-bottom: 8px;
+  }
+  .clock-card {
+    background: #2f3640; border: 2px solid #57606f; border-radius: 10px;
+    padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+    transition: 0.2s;
+  }
+  .clock-card.active {
+    border-color: #2ed573;
+    box-shadow: 0 0 12px rgba(46, 213, 115, 0.35);
+    background: #353f4b;
+  }
+  .clock-card.low-time { border-color: #ff4757; color: #ff6b81; }
+  .clock-label { font-weight: bold; font-size: 0.92rem; }
+  .clock-time { font-family: monospace; font-size: 1.25rem; font-weight: bold; color: #f5cd79; }
+
+  .auth-modal {
+    display: none; width: 100%; max-width: 420px; background: #2f3640;
+    border: 2px solid #f5cd79; border-radius: 12px; padding: 16px; margin-bottom: 10px;
+  }
+  .auth-modal.show { display: block; }
+  .auth-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .auth-fields { display: flex; flex-direction: column; gap: 8px; }
+  .auth-fields input {
+    width: 100%; padding: 9px 11px; border-radius: 6px; border: 1px solid #7f8c8d;
+    background: #1e272e; color: #fff; font-size: 0.95rem; font-family: inherit;
+  }
+  .auth-msg { margin-top: 8px; font-size: 0.86rem; color: #ff6b81; min-height: 18px; }
+
+  .diff-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin-bottom: 8px; }
+  .diff-btn.active { background-color: #f5cd79; color: #1e272e; font-weight: bold; box-shadow: 0 0 8px rgba(245, 205, 121, 0.6); }
+
+  #status {
+    font-size: clamp(0.9rem, 3.3vw, 1.05rem); margin-bottom: 10px; padding: 8px 16px;
+    background: #2f3640; border-radius: 8px; border: 1px solid #57606f;
+    text-align: center; width: 100%; max-width: 720px;
+  }
+  .board-wrapper {
+    display: grid; grid-template-columns: 22px auto 22px; grid-template-rows: 22px auto 22px;
+    align-items: center; justify-items: center; background: #2c3e50; padding: 6px;
+    border-radius: 10px; box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+  }
+  .axis-row { display: grid; grid-template-columns: repeat(8, var(--cell)); font-weight: bold; color: #f5cd79; font-size: clamp(0.72rem, 2.5vw, 0.95rem); }
+  .axis-col { display: grid; grid-template-rows: repeat(8, var(--cell)); font-weight: bold; color: #f5cd79; font-size: clamp(0.72rem, 2.5vw, 0.95rem); }
+  .axis-cell { display: flex; align-items: center; justify-content: center; }
+  #board { display: grid; grid-template-columns: repeat(8, var(--cell)); grid-template-rows: repeat(8, var(--cell)); border: 3px solid #7f8c8d; border-radius: 4px; }
+  .cell { width: var(--cell); height: var(--cell); display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; position: relative; }
+  .light { background-color: #f0d9b5; }
+  .dark { background-color: #b58863; }
+  .selected { background-color: #f6b93b !important; }
+  .forced-piece { outline: 3px solid #ff4757; outline-offset: 2px; }
+  .valid-move::after {
+    content: ''; width: calc(var(--cell) * 0.3); height: calc(var(--cell) * 0.3);
+    background-color: rgba(46, 204, 113, 0.85); border-radius: 50%; position: absolute;
+  }
+  .forced-move::after { background-color: rgba(255, 71, 87, 0.95) !important; box-shadow: 0 0 10px #ff4757; }
+  .open-rek-cell { box-shadow: inset 0 0 0 3px #f1c40f; }
+  .piece {
+    width: calc(var(--cell) * 0.76); height: calc(var(--cell) * 0.76); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.4);
+    font-weight: bold; box-shadow: 0 3px 5px rgba(0,0,0,0.4);
+  }
+  .p1 { background-color: #fff; color: #2f3640; border: 2.5px solid #2f3640; }
+  .p2 { background-color: #2f3640; color: #f5cd79; border: 2.5px solid #f5cd79; }
+  .king { border-width: 3.5px; box-shadow: 0 0 10px gold; }
+  .call-rek-badge {
+    position: absolute; z-index: 6; background-color: #e74c3c; color: #fff;
+    border: 1.5px solid #f1c40f; border-radius: 5px; font-size: 9px; font-weight: bold;
+    padding: 1px 3px; cursor: pointer;
+  }
+  .call-rek-badge:disabled { opacity: 0.45; cursor: not-allowed; }
+  .prompt-box {
+    margin-top: 10px; padding: 10px 16px; background: #2f3640; border: 2px solid #f5cd79;
+    border-radius: 10px; text-align: center; display: none; gap: 8px; flex-direction: column; align-items: center;
+  }
+  .prompt-box.show { display: flex; }
+  .prompt-actions, .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+  button {
+    padding: 8px 14px; font-size: 0.9rem; font-family: inherit; background-color: #e67e22;
+    color: white; border: none; border-radius: 6px; cursor: pointer;
+  }
+  button:hover { background-color: #d35400; }
+  button.secondary { background-color: #3742fa; }
+  button.green { background-color: #2ecc71; color: #1e272e; font-weight: bold; }
+  button.active-edit { background-color: #2ed573; color: #1e272e; font-weight: bold; }
+  button.eat-yes { background-color: #2ecc71; color: #1e272e; font-weight: bold; }
+  button.eat-no { background-color: #ff4757; font-weight: bold; }
+  button.call-rek-main, button.no-call-btn { display: none; font-weight: bold; }
+  button.call-rek-main { background-color: #e74c3c; border: 2px solid #f1c40f; }
+  button.no-call-btn { background-color: #7f8c8d; border: 2px solid #bdc3c7; }
+  button.call-rek-main.show, button.no-call-btn.show { display: inline-block; }
+</style>
+</head>
+<body>
+
+  <h1>ល្បែង «រែក» (8x8) — 15 នាទី/ភាគី</h1>
+
+  <div class="account-bar">
+    <div class="account-info">
+      <span id="accountBadge" class="account-badge">ភ្ញៀវ (Guest)</span>
+      <span id="statsPill" class="stats-pill">ឈ្នះ: 0 | ចាញ់: 0 | សរុប: 0</span>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button id="openAuthBtn" class="green" onclick="toggleAuthModal('register')">បង្កើត Account / ចូល</button>
+      <button id="logoutBtn" style="display:none; background:#ff4757;" onclick="logoutAccount()">ចាកចេញ</button>
+    </div>
+  </div>
+
+  <div class="clock-bar">
+    <div id="clockCard1" class="clock-card active">
+      <span class="clock-label">ភាគីស (P1)</span>
+      <span id="timeP1" class="clock-time">15:00</span>
+    </div>
+    <button id="pauseClockBtn" class="secondary" onclick="toggleClockPause()">⏸ ផ្អាកម៉ោង</button>
+    <div id="clockCard2" class="clock-card">
+      <span class="clock-label">ភាគីខ្មៅ (P2)</span>
+      <span id="timeP2" class="clock-time">15:00</span>
+    </div>
+  </div>
+
+  <div id="authModal" class="auth-modal">
+    <div class="auth-tabs">
+      <button id="tabRegister" class="green" onclick="switchAuthTab('register')">បង្កើត Account</button>
+      <button id="tabLogin" class="secondary" onclick="switchAuthTab('login')">ចូលគណនី</button>
+      <button onclick="toggleAuthModal()" style="margin-left:auto; background:#7f8c8d;">✕</button>
+    </div>
+    <div class="auth-fields">
+      <input id="authUsername" type="text" maxlength="24" placeholder="ឈ្មោះគណនី (យ៉ាងតិច 3 តួ)">
+      <input id="authPassword" type="password" maxlength="64" placeholder="ពាក្យសម្ងាត់ (យ៉ាងតិច 4 តួ)">
+      <button id="authSubmitBtn" class="green" onclick="submitAuth()">បង្កើតគណនី</button>
+    </div>
+    <div id="authMsg" class="auth-msg"></div>
+  </div>
+
+  <div class="diff-bar">
+    <span style="font-size:0.9rem; color:#f5cd79; font-weight:bold;">វគ្គ AI៖</span>
+    <button id="diff-easy" class="diff-btn secondary" onclick="setDifficulty('easy')">Easy</button>
+    <button id="diff-medium" class="diff-btn secondary" onclick="setDifficulty('medium')">Medium</button>
+    <button id="diff-hard" class="diff-btn secondary active" onclick="setDifficulty('hard')">Hard (Minimax)</button>
+  </div>
+
+  <div id="status">វេនរបស់៖ ភាគីស (P1)</div>
+
+  <div class="board-wrapper">
+    <div></div><div class="axis-row" id="top-axis"></div><div></div>
+    <div class="axis-col" id="left-axis"></div><div id="board"></div><div class="axis-col" id="right-axis"></div>
+    <div></div><div class="axis-row" id="bottom-axis"></div><div></div>
+  </div>
+
+  <div id="promptBox" class="prompt-box">
+    <div id="promptText">តើអ្នកចង់រែកស៊ីដែរឬទេ?</div>
+    <div class="prompt-actions">
+      <button class="eat-yes" onclick="resolveCaptureChoice(true)">✓ ស៊ី (រែក)</button>
+      <button class="eat-no" onclick="resolveCaptureChoice(false)">✕ មិនស៊ី</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button onclick="initGame()">ចាប់ផ្តើមលេងថ្មី</button>
+    <button id="editBtn" class="secondary" onclick="toggleEditMode()">កែទីតាំងកូន</button>
+    <button id="aiToggleBtn" class="active-edit" onclick="toggleAI()">AI: បើក (P2)</button>
+    <button id="aiSideBtn" class="secondary" onclick="swapAISide()">AI ជា P2 (ខ្មៅ)</button>
+    <button id="callRekBtn" class="call-rek-main" onclick="triggerCallRekFromButton(false)">⚡ ហៅរែក</button>
+    <button id="noCallBtn" class="no-call-btn" onclick="dismissCallRek(false)">មិនហៅ</button>
+    <button onclick="switchTurnManual()">ប្ដូរវេន (P1 / P2)</button>
+  </div>
+
+<script>
+  const SIZE = 8;
+  const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const USERS_KEY = 'rek_users_v1';
+  const SESSION_KEY = 'rek_session_user_v1';
+  const MAX_CHAIN_DEPTH = 3;
+  const INITIAL_TIME_SEC = 15 * 60; // 15 នាទី
+
+  let authMode = 'register', currentUser = null, gameRecorded = false;
+  function loadUsers() { try { return JSON.parse(localStorage.getItem(USERS_KEY) || '{}'); } catch (_) { return {}; } }
+  function saveUsers(u) { localStorage.setItem(USERS_KEY, JSON.stringify(u)); }
+  async function hashPassword(pw) {
+    if (window.crypto && window.crypto.subtle) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return 'plain_' + pw;
+  }
+  function updateAccountUI() {
+    const users = loadUsers(), badge = document.getElementById('accountBadge'), stats = document.getElementById('statsPill');
+    const openBtn = document.getElementById('openAuthBtn'), outBtn = document.getElementById('logoutBtn');
+    if (currentUser && users[currentUser]) {
+      const u = users[currentUser];
+      badge.innerText = `👤 ${currentUser}`;
+      stats.innerText = `ឈ្នះ: ${u.wins || 0} | ចាញ់: ${u.losses || 0} | សរុប: ${u.games || 0}`;
+      openBtn.style.display = 'none'; outBtn.style.display = 'inline-block';
+    } else {
+      currentUser = null; badge.innerText = 'ភ្ញៀវ (Guest)'; stats.innerText = 'ឈ្នះ: 0 | ចាញ់: 0 | សរុប: 0';
+      openBtn.style.display = 'inline-block'; outBtn.style.display = 'none';
+    }
+  }
+  function toggleAuthModal(tab) {
+    const m = document.getElementById('authModal');
+    if (tab) switchAuthTab(tab);
+    m.classList.toggle('show'); document.getElementById('authMsg').innerText = '';
+  }
+  function switchAuthTab(tab) {
+    authMode = tab;
+    document.getElementById('tabRegister').className = tab === 'register' ? 'green' : 'secondary';
+    document.getElementById('tabLogin').className = tab === 'login' ? 'green' : 'secondary';
+    document.getElementById('authSubmitBtn').innerText = tab === 'register' ? 'បង្កើតគណនី' : 'ចូលគណនី';
+    document.getElementById('authMsg').innerText = '';
+  }
+  async function submitAuth() {
+    const username = document.getElementById('authUsername').value.trim(), password = document.getElementById('authPassword').value;
+    const msg = document.getElementById('authMsg');
+    if (username.length < 3 || password.length < 4) { msg.innerText = 'ឈ្មោះ ≥ 3 តួ និងពាក្យសម្ងាត់ ≥ 4 តួ។'; return; }
+    const users = loadUsers(), passHash = await hashPassword(password);
+    if (authMode === 'register') {
+      if (users[username]) { msg.innerText = 'ឈ្មោះនេះមានរួចហើយ។'; return; }
+      users[username] = { passwordHash: passHash, wins: 0, losses: 0, games: 0, aiSide, difficulty };
+      saveUsers(users); currentUser = username; localStorage.setItem(SESSION_KEY, username);
+    } else {
+      if (!users[username] || users[username].passwordHash !== passHash) { msg.innerText = 'ព័ត៌មានមិនត្រឹមត្រូវ។'; return; }
+      currentUser = username; localStorage.setItem(SESSION_KEY, username);
+      if (users[username].aiSide) aiSide = users[username].aiSide;
+      if (users[username].difficulty) setDifficulty(users[username].difficulty, false);
+    }
+    updateAIButtons(); updateAccountUI(); toggleAuthModal(); scheduleAITurn();
+  }
+  function logoutAccount() { currentUser = null; localStorage.removeItem(SESSION_KEY); updateAccountUI(); }
+  function persistUserPrefs() {
+    if (!currentUser) return;
+    const users = loadUsers();
+    if (users[currentUser]) { users[currentUser].aiSide = aiSide; users[currentUser].difficulty = difficulty; saveUsers(users); }
+  }
+  function recordMatchResult(winner) {
+    if (gameRecorded || !currentUser) return;
+    gameRecorded = true;
+    const users = loadUsers(), u = users[currentUser];
+    if (!u) return;
+    u.games = (u.games || 0) + 1;
+    if (!aiEnabled) u.wins = (u.wins || 0) + 1;
+    else if (winner === (aiSide === 2 ? 1 : 2)) u.wins = (u.wins || 0) + 1;
+    else u.losses = (u.losses || 0) + 1;
+    saveUsers(users); updateAccountUI();
+  }
+
+  // --- Clock State (15 min per side) ---
+  let timeLeft = { 1: INITIAL_TIME_SEC, 2: INITIAL_TIME_SEC };
+  let clockPaused = false;
+  let clockInterval = null;
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  function renderClocks() {
+    document.getElementById('timeP1').innerText = formatTime(timeLeft[1]);
+    document.getElementById('timeP2').innerText = formatTime(timeLeft[2]);
+    const c1 = document.getElementById('clockCard1');
+    const c2 = document.getElementById('clockCard2');
+    c1.classList.toggle('active', !gameOver && !editMode && !clockPaused && turn === 1);
+    c2.classList.toggle('active', !gameOver && !editMode && !clockPaused && turn === 2);
+    c1.classList.toggle('low-time', timeLeft[1] <= 60);
+    c2.classList.toggle('low-time', timeLeft[2] <= 60);
+    const pBtn = document.getElementById('pauseClockBtn');
+    pBtn.innerText = clockPaused ? '▶ បន្តម៉ោង' : '⏸ ផ្អាកម៉ោង';
+  }
+
+  function toggleClockPause() {
+    if (gameOver || editMode) return;
+    clockPaused = !clockPaused;
+    renderClocks();
+  }
+
+  function startClockLoop() {
+    clearInterval(clockInterval);
+    clockInterval = setInterval(() => {
+      if (gameOver || editMode || clockPaused) return;
+      timeLeft[turn] = Math.max(0, timeLeft[turn] - 1);
+      renderClocks();
+      if (timeLeft[turn] <= 0) {
+        const winner = turn === 1 ? 2 : 1;
+        gameOver = true;
+        clearTimeout(aiTimer);
+        openRekSpots = []; chainCaller = null; chainDepth = 0;
+        updateCallButtonsVisibility();
+        recordMatchResult(winner);
+        updateStatus(`⏰ ភាគី P${turn} អស់ម៉ោង 15 នាទី! ភាគី P${winner} ឈ្នះ!`);
+        render();
+      }
+    }, 1000);
+  }
+
+  let board = [], turn = 1, selected = null, validMoves = [], pendingMove = null;
+  let forcedPlayer = null, forcedMovesMap = new Map(), openRekSpots = [], gameOver = false, editMode = false;
+  let chainCaller = null, chainDepth = 0;
+  let aiEnabled = true, aiSide = 2, difficulty = 'hard', aiTimer = null;
+
+  const boardEl = document.getElementById('board'), statusEl = document.getElementById('status');
+  const editBtnEl = document.getElementById('editBtn'), aiToggleBtnEl = document.getElementById('aiToggleBtn'), aiSideBtnEl = document.getElementById('aiSideBtn');
+  const promptBoxEl = document.getElementById('promptBox'), promptTextEl = document.getElementById('promptText');
+  const callRekBtnEl = document.getElementById('callRekBtn'), noCallBtnEl = document.getElementById('noCallBtn');
+
+  function cellName(r, c) { return `${COLS[c]}${SIZE - r}`; }
+  function getCallerPlayer() { return chainCaller || (turn === 1 ? 2 : 1); }
+  function canHumanCallerAct() {
+    if (editMode || gameOver || pendingMove || forcedPlayer || openRekSpots.length === 0) return false;
+    return !(aiEnabled && getCallerPlayer() === aiSide);
+  }
+  function setDifficulty(level, save = true) {
+    difficulty = level;
+    ['easy', 'medium', 'hard'].forEach(l => document.getElementById('diff-' + l).classList.toggle('active', l === level));
+    if (save) persistUserPrefs();
+    scheduleAITurn();
+  }
+  function renderAxes() {
+    const top = document.getElementById('top-axis'), bottom = document.getElementById('bottom-axis');
+    const left = document.getElementById('left-axis'), right = document.getElementById('right-axis');
+    top.innerHTML = bottom.innerHTML = left.innerHTML = right.innerHTML = '';
+    for (let c = 0; c < SIZE; c++) { top.innerHTML += `<div class="axis-cell">${COLS[c]}</div>`; bottom.innerHTML += `<div class="axis-cell">${COLS[c]}</div>`; }
+    for (let r = 0; r < SIZE; r++) { left.innerHTML += `<div class="axis-cell">${SIZE - r}</div>`; right.innerHTML += `<div class="axis-cell">${SIZE - r}</div>`; }
+  }
+  function updateAIButtons() {
+    aiToggleBtnEl.innerText = aiEnabled ? `AI: បើក (P${aiSide})` : 'AI: បិទ';
+    aiToggleBtnEl.classList.toggle('active-edit', aiEnabled);
+    aiSideBtnEl.innerText = aiSide === 2 ? 'AI ជា P2 (ខ្មៅ)' : 'AI ជា P1 (ស)';
+  }
+  function toggleAI() { aiEnabled = !aiEnabled; updateAIButtons(); clearTimeout(aiTimer); updateCallButtonsVisibility(); render(); scheduleAITurn(); }
+  function swapAISide() { aiSide = aiSide === 2 ? 1 : 2; persistUserPrefs(); updateAIButtons(); clearTimeout(aiTimer); updateCallButtonsVisibility(); render(); scheduleAITurn(); }
+  function updateCallButtonsVisibility() {
+    const show = canHumanCallerAct();
+    callRekBtnEl.classList.toggle('show', show); noCallBtnEl.classList.toggle('show', show);
+    callRekBtnEl.innerText = chainDepth > 0 ? '⚡ ហៅរែកបន្ត' : '⚡ ហៅរែក';
+  }
+  function initGame() {
+    clearTimeout(aiTimer); gameRecorded = false;
+    timeLeft = { 1: INITIAL_TIME_SEC, 2: INITIAL_TIME_SEC };
+    clockPaused = false;
+    board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+    board[1][0] = { player: 2, type: 'king' };
+    for (let c = 1; c < SIZE; c++) board[0][c] = { player: 2, type: 'soldier' };
+    for (let c = 0; c < SIZE; c++) board[2][c] = { player: 2, type: 'soldier' };
+    board[6][7] = { player: 1, type: 'king' };
+    for (let c = 0; c < SIZE; c++) board[5][c] = { player: 1, type: 'soldier' };
+    for (let c = 0; c < SIZE - 1; c++) board[7][c] = { player: 1, type: 'soldier' };
+    turn = 1; selected = null; validMoves = []; pendingMove = null;
+    forcedPlayer = null; forcedMovesMap.clear(); openRekSpots = []; chainCaller = null; chainDepth = 0;
+    gameOver = false; editMode = false;
+    editBtnEl.classList.remove('active-edit'); editBtnEl.innerText = 'កែទីតាំងកូន';
+    promptBoxEl.classList.remove('show');
+    updateCallButtonsVisibility(); updateAIButtons(); updateStatus(); renderClocks(); render(); scheduleAITurn();
+  }
+  function toggleEditMode() {
+    clearTimeout(aiTimer); editMode = !editMode; selected = null; validMoves = []; pendingMove = null;
+    forcedPlayer = null; forcedMovesMap.clear(); openRekSpots = []; chainCaller = null; chainDepth = 0;
+    promptBoxEl.classList.remove('show'); updateCallButtonsVisibility(); gameOver = false;
+    if (editMode) { editBtnEl.classList.add('active-edit'); editBtnEl.innerText = 'រួចរាល់'; updateStatus('🛠️ របៀបកែទីតាំង (ម៉ោងស្កុប)'); }
+    else { editBtnEl.classList.remove('active-edit'); editBtnEl.innerText = 'កែទីតាំងកូន'; updateStatus(); scheduleAITurn(); }
+    renderClocks(); render();
+  }
+  function switchTurnManual() {
+    if (pendingMove) return;
+    turn = turn === 1 ? 2 : 1; selected = null; validMoves = [];
+    forcedPlayer = null; forcedMovesMap.clear(); openRekSpots = []; chainCaller = null; chainDepth = 0;
+    updateCallButtonsVisibility(); if (!editMode) updateStatus(); renderClocks(); render(); scheduleAITurn();
+  }
+  function cloneGrid(g) { return g.map(row => row.map(cell => cell ? { ...cell } : null)); }
+  function getSlideMoves(r, c, grid = board) {
+    const p = grid[r][c]; if (!p || p.type === 'king') return [];
+    const moves = [], dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+    for (const [dr, dc] of dirs) {
+      let nr = r + dr, nc = c + dc;
+      while (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE) {
+        if (grid[nr][nc] === null) moves.push([nr, nc]); else break;
+        nr += dr; nc += dc;
+      }
+    }
+    return moves;
+  }
+  function getRekTargetsForMove(sr, sc, r, c, player, grid = board) {
+    const enemy = player === 1 ? 2 : 1, targets = [], temp = cloneGrid(grid);
+    temp[r][c] = temp[sr][sc]; temp[sr][sc] = null;
+    if (c - 1 >= 0 && c + 1 < SIZE) {
+      const l = temp[r][c - 1], ri = temp[r][c + 1];
+      if (l && ri && l.player === enemy && ri.player === enemy) targets.push([r, c - 1], [r, c + 1]);
+    }
+    if (r - 1 >= 0 && r + 1 < SIZE) {
+      const u = temp[r - 1][c], d = temp[r + 1][c];
+      if (u && d && u.player === enemy && d.player === enemy) targets.push([r - 1, c], [r + 1, c]);
+    }
+    return targets;
+  }
+  function findAllRekMovesForPlayer(playerToMove, grid = board) {
+    const map = new Map(), spots = [], seen = new Set();
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+      const p = grid[r][c];
+      if (!p || p.player !== playerToMove || p.type === 'king') continue;
+      const rekMoves = getSlideMoves(r, c, grid).filter(([tr, tc]) => getRekTargetsForMove(r, c, tr, tc, playerToMove, grid).length > 0);
+      if (rekMoves.length > 0) {
+        map.set(`${r},${c}`, rekMoves);
+        for (const [tr, tc] of rekMoves) {
+          const k = `${tr},${tc}`;
+          if (!seen.has(k)) { seen.add(k); spots.push({ r: tr, c: tc, enemy: playerToMove }); }
+        }
+      }
+    }
+    return { map, spots };
+  }
+  function activateCallRek(enemyPlayer, event, fromAI = false) {
+    if (event) event.stopPropagation();
+    if (editMode || gameOver || pendingMove || forcedPlayer || openRekSpots.length === 0) return;
+    const caller = getCallerPlayer();
+    if (enemyPlayer !== (caller === 1 ? 2 : 1)) return;
+    if (aiEnabled && caller === aiSide && !fromAI) return;
+    if (!fromAI && !canHumanCallerAct()) return;
+    const { map } = findAllRekMovesForPlayer(enemyPlayer);
+    if (map.size === 0) return;
+    forcedPlayer = enemyPlayer; forcedMovesMap = map; turn = enemyPlayer;
+    selected = null; validMoves = []; openRekSpots = []; chainDepth += 1;
+    updateCallButtonsVisibility();
+    updateStatus(`⚡ P${caller} ហៅរែក${chainDepth > 1 ? 'បន្ត' : ''}! P${enemyPlayer} ត្រូវតែរែកស៊ី។`);
+    renderClocks(); render(); scheduleAITurn();
+  }
+  function triggerCallRekFromButton(fromAI = false) {
+    if (openRekSpots.length === 0) return;
+    const caller = getCallerPlayer();
+    if (aiEnabled && caller === aiSide && !fromAI) return;
+    if (!fromAI && !canHumanCallerAct()) return;
+    activateCallRek(openRekSpots[0].enemy, null, fromAI);
+  }
+  function dismissCallRek(fromAI = false) {
+    if (openRekSpots.length === 0) return;
+    const caller = getCallerPlayer();
+    if (aiEnabled && caller === aiSide && !fromAI) return;
+    if (!fromAI && !canHumanCallerAct()) return;
+    openRekSpots = []; chainCaller = null; chainDepth = 0;
+    updateCallButtonsVisibility();
+    updateStatus(`P${caller} ជ្រើស «មិនហៅ» — វេន P${turn}`);
+    renderClocks(); render(); scheduleAITurn();
+  }
+  function applyRekCaptureOnGrid(grid, r, c, player) {
+    const enemy = player === 1 ? 2 : 1;
+    let kingCaptured = false, capturedCount = 0;
+    if (c - 1 >= 0 && c + 1 < SIZE) {
+      const l = grid[r][c - 1], ri = grid[r][c + 1];
+      if (l && ri && l.player === enemy && ri.player === enemy) {
+        if (l.type === 'king' || ri.type === 'king') kingCaptured = true;
+        grid[r][c - 1] = null; grid[r][c + 1] = null; capturedCount += 2;
+      }
+    }
+    if (r - 1 >= 0 && r + 1 < SIZE) {
+      const u = grid[r - 1][c], d = grid[r + 1][c];
+      if (u && d && u.player === enemy && d.player === enemy) {
+        if (u.type === 'king' || d.type === 'king') kingCaptured = true;
+        grid[r - 1][c] = null; grid[r + 1][c] = null; capturedCount += 2;
+      }
+    }
+    return { kingCaptured, capturedCount };
+  }
+  function applyRekCapture(r, c, player) { return applyRekCaptureOnGrid(board, r, c, player); }
+
+  function finishMove(sr, sc, r, c, shouldEat, moveNote) {
+    board[r][c] = board[sr][sc]; board[sr][sc] = null;
+    const result = shouldEat ? applyRekCapture(r, c, turn) : { kingCaptured: false, capturedCount: 0 };
+    pendingMove = null; selected = null; validMoves = []; promptBoxEl.classList.remove('show');
+    if (result.kingCaptured) {
+      gameOver = true; openRekSpots = []; chainCaller = null; chainDepth = 0;
+      updateCallButtonsVisibility(); recordMatchResult(turn);
+      updateStatus(`🎉 ភាគី P${turn} រែកស្តេចបាន ឈ្នះហើយ!`); renderClocks(); render(); return;
+    }
+    const prevTurn = turn; turn = turn === 1 ? 2 : 1;
+    if (forcedPlayer === prevTurn) { forcedPlayer = null; forcedMovesMap.clear(); }
+    const foundRek = findAllRekMovesForPlayer(turn);
+    if (foundRek.spots.length > 0 && chainDepth < MAX_CHAIN_DEPTH) {
+      openRekSpots = foundRek.spots; chainCaller = prevTurn;
+      updateCallButtonsVisibility();
+      updateStatus(`${moveNote} — P${prevTurn} អាចហៅរែក${shouldEat ? 'បន្ត' : ''}លើ P${turn}។`);
+    } else {
+      openRekSpots = []; chainCaller = null; chainDepth = 0;
+      updateCallButtonsVisibility();
+      updateStatus(`${moveNote} — វេនរបស់៖ ភាគី P${turn}`);
+    }
+    renderClocks(); render(); scheduleAITurn();
+  }
+  function resolveCaptureChoice(shouldEat) {
+    if (!pendingMove) return;
+    const { sr, sc, r, c, moveNote } = pendingMove;
+    finishMove(sr, sc, r, c, shouldEat, moveNote);
+  }
+  function updateStatus(msg) {
+    if (msg) { statusEl.innerText = msg; return; }
+    statusEl.innerText = forcedPlayer === turn ? `⚠️ វេនរបស់៖ P${turn} — ត្រូវបានហៅរែក!` : `វេនរបស់៖ ភាគី ${turn === 1 ? 'ស (P1)' : 'ខ្មៅ (P2)'}`;
+  }
+  function onCellClick(r, c) {
+    if (pendingMove) return;
+    if (editMode) {
+      if (!selected) { if (board[r][c]) selected = [r, c]; }
+      else {
+        const [sr, sc] = selected;
+        if (sr === r && sc === c) board[r][c].type = board[r][c].type === 'king' ? 'soldier' : 'king';
+        else { const t = board[r][c]; board[r][c] = board[sr][sc]; board[sr][sc] = t; }
+        selected = null;
+      }
+      render(); return;
+    }
+    if (gameOver || (aiEnabled && turn === aiSide)) return;
+    if (selected && validMoves.some(([mr, mc]) => mr === r && mc === c)) {
+      const [sr, sc] = selected, moveNote = `${cellName(sr, sc)} → ${cellName(r, c)}`;
+      if (forcedPlayer === turn) { finishMove(sr, sc, r, c, true, moveNote); return; }
+      if (getRekTargetsForMove(sr, sc, r, c, turn, board).length > 0) {
+        pendingMove = { sr, sc, r, c, moveNote }; promptTextEl.innerText = `${moveNote}៖ តើអ្នកចង់រែកស៊ីដែរឬទេ?`;
+        promptBoxEl.classList.add('show'); render(); return;
+      }
+      finishMove(sr, sc, r, c, false, moveNote); return;
+    }
+    const piece = board[r][c];
+    if (piece && piece.player === turn && piece.type === 'soldier') {
+      if (forcedPlayer === turn) {
+        const ft = forcedMovesMap.get(`${r},${c}`); if (!ft) return;
+        selected = [r, c]; validMoves = ft;
+      } else { selected = [r, c]; validMoves = getSlideMoves(r, c); }
+    } else { selected = null; validMoves = []; }
+    render();
+  }
+
+  function getLegalMovesOnGrid(grid, player, isForced = false, fMap = null) {
+    const moves = [];
+    const activeMap = isForced ? (fMap || findAllRekMovesForPlayer(player, grid).map) : null;
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+      const p = grid[r][c];
+      if (!p || p.player !== player || p.type === 'king') continue;
+      const targets = isForced ? (activeMap.get(`${r},${c}`) || []) : getSlideMoves(r, c, grid);
+      for (const [tr, tc] of targets) moves.push({ sr: r, sc: c, r: tr, c: tc });
+    }
+    return moves;
+  }
+  function evaluateBoard(grid, player) {
+    const enemy = player === 1 ? 2 : 1;
+    let score = 0, pKing = false, eKing = false;
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+      const p = grid[r][c]; if (!p) continue;
+      if (p.player === player) {
+        if (p.type === 'king') { pKing = true; score += 2000; }
+        else score += 120 + (3.5 - Math.abs(r - 3.5)) * 4 + (3.5 - Math.abs(c - 3.5)) * 4;
+      } else {
+        if (p.type === 'king') { eKing = true; score -= 2000; }
+        else score -= 120;
+      }
+    }
+    if (!eKing) return 100000;
+    if (!pKing) return -100000;
+    return score + findAllRekMovesForPlayer(player, grid).spots.length * 35 - findAllRekMovesForPlayer(enemy, grid).spots.length * 55;
+  }
+  function minimax(grid, depth, alpha, beta, maximizing, aiPlayer) {
+    const human = aiPlayer === 1 ? 2 : 1, activePlayer = maximizing ? aiPlayer : human;
+    if (depth === 0) return evaluateBoard(grid, aiPlayer);
+    const moves = getLegalMovesOnGrid(grid, activePlayer, false, null);
+    if (moves.length === 0) return evaluateBoard(grid, aiPlayer);
+    if (maximizing) {
+      let best = -Infinity;
+      for (const m of moves) {
+        const next = cloneGrid(grid); next[m.r][m.c] = next[m.sr][m.sc]; next[m.sr][m.sc] = null;
+        const targets = getRekTargetsForMove(m.sr, m.sc, m.r, m.c, activePlayer, grid);
+        const cap = targets.length > 0 ? applyRekCaptureOnGrid(next, m.r, m.c, activePlayer) : { kingCaptured: false };
+        if (cap.kingCaptured) return 100000 + depth * 100;
+        best = Math.max(best, minimax(next, depth - 1, alpha, beta, false, aiPlayer));
+        alpha = Math.max(alpha, best); if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (const m of moves) {
+        const next = cloneGrid(grid); next[m.r][m.c] = next[m.sr][m.sc]; next[m.sr][m.sc] = null;
+        const targets = getRekTargetsForMove(m.sr, m.sc, m.r, m.c, activePlayer, grid);
+        const cap = targets.length > 0 ? applyRekCaptureOnGrid(next, m.r, m.c, activePlayer) : { kingCaptured: false };
+        if (cap.kingCaptured) return -100000 - depth * 100;
+        best = Math.min(best, minimax(next, depth - 1, alpha, beta, true, aiPlayer));
+        beta = Math.min(beta, best); if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+  function pickAIMove() {
+    const isForced = forcedPlayer === turn;
+    let moves = getLegalMovesOnGrid(board, turn, isForced, forcedMovesMap);
+    if (moves.length === 0 && isForced) moves = getLegalMovesOnGrid(board, turn, true, null);
+    if (moves.length === 0) return null;
+    if (difficulty === 'easy') return moves[Math.floor(Math.random() * moves.length)];
+    const depth = difficulty === 'medium' ? 1 : 2;
+    let bestMove = moves[0], bestScore = -Infinity;
+    for (const m of moves) {
+      const next = cloneGrid(board); next[m.r][m.c] = next[m.sr][m.sc]; next[m.sr][m.sc] = null;
+      const targets = getRekTargetsForMove(m.sr, m.sc, m.r, m.c, turn, board);
+      const cap = targets.length > 0 ? applyRekCaptureOnGrid(next, m.r, m.c, turn) : { kingCaptured: false };
+      let score = cap.kingCaptured ? 100000 : minimax(next, depth, -Infinity, Infinity, false, turn);
+      if (difficulty === 'medium') score += Math.random() * 60;
+      if (score > bestScore) { bestScore = score; bestMove = m; }
+    }
+    return bestMove;
+  }
+  function scheduleAITurn() {
+    clearTimeout(aiTimer);
+    if (!aiEnabled || editMode || gameOver) return;
+    const caller = getCallerPlayer();
+    const canAIAct = (turn === aiSide) || (!forcedPlayer && openRekSpots.length > 0 && caller === aiSide);
+    if (!canAIAct) return;
+    aiTimer = setTimeout(runAITurn, difficulty === 'hard' ? 350 : 450);
+  }
+  function runAITurn() {
+    if (!aiEnabled || editMode || gameOver) return;
+    if (pendingMove && turn === aiSide) {
+      const { sr, sc, r, c } = pendingMove;
+      const targets = getRekTargetsForMove(sr, sc, r, c, turn, board);
+      const hasKing = targets.some(([tr, tc]) => board[tr][tc] && board[tr][tc].type === 'king');
+      resolveCaptureChoice(difficulty === 'easy' ? Math.random() < 0.5 : (hasKing || targets.length >= 2 || difficulty === 'hard'));
+      return;
+    }
+    const caller = getCallerPlayer();
+    if (!forcedPlayer && openRekSpots.length > 0 && caller === aiSide) {
+      if (difficulty === 'easy' && Math.random() < 0.45) dismissCallRek(true);
+      else triggerCallRekFromButton(true);
+      return;
+    }
+    if (turn !== aiSide) return;
+    const best = pickAIMove();
+    if (!best) return;
+    const moveNote = `${cellName(best.sr, best.sc)} → ${cellName(best.r, best.c)}`;
+    const targets = getRekTargetsForMove(best.sr, best.sc, best.r, best.c, turn, board);
+    finishMove(best.sr, best.sc, best.r, best.c, (forcedPlayer === turn) || (targets.length > 0 && difficulty !== 'easy'), moveNote);
+  }
+
+  function render() {
+    boardEl.innerHTML = '';
+    const humanCanCall = canHumanCallerAct();
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+      if (selected && selected[0] === r && selected[1] === c) cell.classList.add('selected');
+      const isValid = validMoves.some(([mr, mc]) => mr === r && mc === c);
+      if (isValid) { cell.classList.add('valid-move'); if (forcedPlayer === turn) cell.classList.add('forced-move'); }
+      const piece = board[r][c];
+      if (piece) {
+        const pEl = document.createElement('div');
+        pEl.className = `piece p${piece.player} ${piece.type === 'king' ? 'king' : ''}`;
+        if (!editMode && forcedPlayer === turn && forcedMovesMap.has(`${r},${c}`)) pEl.classList.add('forced-piece');
+        pEl.innerText = piece.type === 'king' ? '♛' : '●';
+        cell.appendChild(pEl);
+      } else if (!editMode && !gameOver && !pendingMove && !forcedPlayer) {
+        const spot = openRekSpots.find(s => s.r === r && s.c === c);
+        if (spot) {
+          cell.classList.add('open-rek-cell');
+          const badge = document.createElement('button');
+          badge.className = 'call-rek-badge'; badge.innerText = chainDepth > 0 ? '⚡ បន្ត' : '⚡ ហៅរែក';
+          badge.disabled = !humanCanCall;
+          badge.onclick = (e) => activateCallRek(spot.enemy, e, false);
+          cell.appendChild(badge);
+        }
+      }
+      cell.onclick = () => onCellClick(r, c);
+      boardEl.appendChild(cell);
+    }
+  }
+
+  (function initSession() {
+    const saved = localStorage.getItem(SESSION_KEY), users = loadUsers();
+    if (saved && users[saved]) {
+      currentUser = saved;
+      if (users[saved].aiSide) aiSide = users[saved].aiSide;
+      if (users[saved].difficulty) setDifficulty(users[saved].difficulty, false);
+    }
+    updateAccountUI();
+  })();
+
+  renderAxes();
+  initGame();
+  startClockLoop();
+</script>
+</body>
+</html>
